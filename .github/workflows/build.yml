@@ -1,0 +1,76 @@
+name: Build
+
+# Reusable: called by ci.yml on every push and PR, and by release.yml for the tagged build.
+# Every run uploads the plugin binaries as artifacts, so any branch can be tried on a test server.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to build (empty = the triggering ref)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build_windows:
+    name: Build on Windows
+    runs-on: windows-2022
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86_64
+
+      - name: Set up CMake and Ninja
+        uses: lukka/get-cmake@v4.4.4
+
+      - name: Build with CMake
+        run: |
+          cmake --preset windows
+          cmake --build --preset windows
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: plugin-windows
+          retention-days: 14
+          path: |
+            build/windows/endstone_*.dll
+            build/windows/endstone_*.pdb
+
+  build_linux:
+    name: Build on Linux
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install Clang 18 and libc++
+        run: |
+          sudo apt-get update -y -q
+          sudo apt-get install -y -q clang-18 libc++-18-dev libc++abi-18-dev
+
+      - name: Set up CMake and Ninja
+        uses: lukka/get-cmake@v4.4.4
+
+      - name: Build with CMake
+        run: |
+          cmake --preset linux
+          cmake --build --preset linux
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: plugin-linux
+          retention-days: 14
+          path: build/linux/endstone_*.so

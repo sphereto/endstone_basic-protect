@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    name: Changelog entry
+    # Source changes need a CHANGELOG.md entry, because release notes are built from it.
+    # Apply the "skip-changelog" label to a PR that has no user-facing change.
+    if: >-
+      github.event_name == 'pull_request'
+      && github.actor != 'dependabot[bot]'
+      && !contains(github.event.pull_request.labels.*.name, 'skip-changelog')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Require a changelog entry for source changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE_SHA"...HEAD)
+          if echo "$changed" | grep -qE '^packages/[^/]+/src/' && ! echo "$changed" | grep -qx 'CHANGELOG.md'; then
+            echo "::error::Source files changed but CHANGELOG.md has no entry. Add one under [Unreleased], or apply the 'skip-changelog' label."
+            exit 1
+          fi
+
+  format:
+    name: Format
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Install clang-format
+        run: |
+          sudo apt-get update -y -q
+          sudo apt-get install -y -q clang-format-18
+
+      - name: Check formatting
+        run: git ls-files '*.h' '*.cpp' | xargs clang-format-18 --dry-run --Werror
+
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-24.04, windows-2022 ]
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Set up CMake and Ninja
+        uses: lukka/get-cmake@v4.4.4
+
+      - name: Configure
+        run: cmake --preset tests
+
+      - name: Build
+        run: cmake --build --preset tests
+
+      - name: Run tests
+        run: ctest --preset tests
+
+      - name: Run tests with sanitizers (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cmake --preset tests-asan
+          cmake --build --preset tests-asan
+          ctest --preset tests-asan
+
+  build:
+    name: Build
+    needs: [ format, test ]
+    uses: ./.github/workflows/build.yml

@@ -1,0 +1,43 @@
+name: Endstone update check
+
+# Opens an issue when a newer Endstone release exists than the one this plugin is pinned to.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Compare pinned version with the latest Endstone release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(sed -n 's/.*ENDSTONE_VERSION "\(v[0-9.]*\)".*/\1/p' CMakeLists.txt | head -1)
+          latest=$(gh api repos/EndstoneMC/endstone/releases/latest --jq .tag_name)
+          echo "pinned=$current latest=$latest"
+          if [ -z "$current" ] || [ -z "$latest" ]; then
+            echo "::error::Could not read the pinned or the latest Endstone version"
+            exit 1
+          fi
+          newest=$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -1)
+          if [ "$current" = "$latest" ] || [ "$newest" != "$latest" ]; then
+            echo "Up to date."
+            exit 0
+          fi
+          title="Update Endstone to $latest"
+          if gh issue list --label endstone-update --state all --json title --jq '.[].title' | grep -qxF "$title"; then
+            echo "Issue already exists."
+            exit 0
+          fi
+          gh label create endstone-update --color 0E8A16 --description "New Endstone release" --force
+          gh issue create --label endstone-update --title "$title" \
+            --body "Endstone $latest is available and this plugin is pinned to $current. Read the Endstone changelog, bump \`ENDSTONE_VERSION\` in \`CMakeLists.txt\` (and the API version in the README), fix any breakage, and add a CHANGELOG entry."

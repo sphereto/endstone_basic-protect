@@ -1,0 +1,2 @@
+# Vendored code is not ours to reformat. clang-format 18 matches exact paths only, so list each file.
+third_party/sqlite/sqlite3.h

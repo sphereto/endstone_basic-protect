@@ -1,0 +1,21 @@
+# Build output
+build/
+out/
+_deps/
+CMakeCache.txt
+CMakeFiles/
+CMakeScripts/
+CMakeUserPresets.json
+CMakeLists.txt.user
+CTestTestfile.cmake
+Testing/
+Makefile
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+
+# Editors
+.idea/
+.vs/
+.vscode/
+*.swp
