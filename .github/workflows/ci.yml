@@ -68,7 +68,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up CMake and Ninja
-        uses: lukka/get-cmake@v4.4.4
+        uses: lukka/get-cmake@v4.5.1
 
       - name: Configure
         run: cmake --preset tests
