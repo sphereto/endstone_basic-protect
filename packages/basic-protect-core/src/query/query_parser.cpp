@@ -1,6 +1,7 @@
 #include "query/query_parser.h"
 
 #include "logging/ascii_lowercase.h"
+#include "logging/type_name.h"
 #include "query/time_span.h"
 
 #include <algorithm>
@@ -55,16 +56,6 @@ std::string withoutQuotes(std::string_view text)
         }
     }
     return result;
-}
-
-// "stone" -> "minecraft:stone"; names that already have a namespace are only lowercased.
-std::string normalizeType(std::string_view name)
-{
-    std::string lowered = asciiLowercase(name);
-    if (lowered.find(':') == std::string::npos) {
-        lowered.insert(0, "minecraft:");
-    }
-    return lowered;
 }
 
 ParseResult fail(std::string message)
@@ -186,12 +177,12 @@ ParseResult parseQuery(std::string_view text)
             break;
         case 'i':
             for (const std::string &value : values) {
-                spec.include_types.push_back(normalizeType(value));
+                spec.include_types.push_back(normalizeTypeName(value));
             }
             break;
         case 'e':
             for (const std::string &value : values) {
-                spec.exclude_types.push_back(normalizeType(value));
+                spec.exclude_types.push_back(normalizeTypeName(value));
             }
             break;
         case 'd': {

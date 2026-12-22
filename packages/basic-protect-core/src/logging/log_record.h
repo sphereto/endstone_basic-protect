@@ -21,7 +21,10 @@ struct LogRecord {
     std::int32_t x = 0;
     std::int32_t y = 0;
     std::int32_t z = 0;
-    std::int32_t amount = 0; ///< Item count for drops and pickups; 0 otherwise.
+    /// Experimental: name id of the player guessed to be behind an explosion; 0 = no guess.
+    std::uint32_t suspect = 0;
+    std::int32_t suspect_distance = 0; ///< how far that player was, in blocks
+    std::int32_t amount = 0;           ///< Item count for drops and pickups; 0 otherwise.
     LogAction action = LogAction::BlockBreak;
     Dimension dimension = Dimension::Overworld;
 };

@@ -9,6 +9,7 @@
 
 #include "logging/log_record.h"
 #include "logging/name_table.h"
+#include "logging/stored_record.h"
 #include "query/log_query.h"
 
 #include <cstdint>
@@ -42,17 +43,10 @@ struct StoreResult {
     }
 };
 
-/// A record as read back from the database.
-struct StoredRecord {
-    std::int64_t id = 0;
-    LogRecord record;
-    bool rolled_back = false;
-};
-
 class LogStore {
 public:
     /// The database format version this build writes and understands.
-    static constexpr int kSchemaVersion = 1;
+    static constexpr int kSchemaVersion = 2;
 
     /// Opens (or creates) the database. `path` may be ":memory:" for tests. A database written by a newer version
     /// of the plugin is refused rather than risked.

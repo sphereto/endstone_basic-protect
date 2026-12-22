@@ -350,3 +350,40 @@ TEST(analyzeKeepsTheDataAndWorksOnAnEmptyLog)
     CHECK(store->analyze().ok());
     CHECK_EQ(store->count(LogQuery{}).value, std::int64_t{1});
 }
+
+TEST(aFormatOneDatabaseIsUpgradedAndKeepsItsRecords)
+{
+    const auto directory = temporaryDirectory("migrate");
+    const std::string path = (directory / "log.db").string();
+    {
+        sqlite3 *db = nullptr;
+        CHECK(sqlite3_open(path.c_str(), &db) == SQLITE_OK);
+        const char *format_one =
+            "CREATE TABLE names (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);"
+            "CREATE TABLE log (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, actor INTEGER NOT NULL,"
+            " action INTEGER NOT NULL, dim INTEGER NOT NULL, x INTEGER NOT NULL, y INTEGER NOT NULL,"
+            " z INTEGER NOT NULL, old_type INTEGER NOT NULL, old_state INTEGER NOT NULL, new_type INTEGER NOT NULL,"
+            " new_state INTEGER NOT NULL, amount INTEGER NOT NULL, rolled_back INTEGER NOT NULL DEFAULT 0);"
+            "INSERT INTO log VALUES (1, 100, 7, 1, 0, 1, 2, 3, 4, 0, 0, 0, 0, 0);"
+            "PRAGMA user_version = 1;";
+        CHECK(sqlite3_exec(db, format_one, nullptr, nullptr, nullptr) == SQLITE_OK);
+        sqlite3_close(db);
+    }
+    {
+        auto opened = LogStore::open(path);
+        CHECK(opened.ok());
+        const auto found = opened.value->query(LogQuery{});
+        CHECK_EQ(found.value.size(), std::size_t{1});
+        CHECK_EQ(found.value[0].record.actor, 7u);
+        CHECK_EQ(found.value[0].record.suspect, 0u);
+
+        LogRecord suspected = record(200, 7, LogAction::BlockExplode, 0, 0, 0);
+        suspected.suspect = 9;
+        suspected.suspect_distance = 4;
+        CHECK(opened.value->write({suspected}, {}).ok());
+        CHECK_EQ(opened.value->query(LogQuery{}).value[0].record.suspect, 9u);
+        CHECK_EQ(opened.value->query(LogQuery{}).value[0].record.suspect_distance, 4);
+    }
+    CHECK(LogStore::open(path).ok()); // upgrading happens once
+    std::filesystem::remove_all(directory);
+}

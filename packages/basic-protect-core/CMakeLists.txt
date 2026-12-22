@@ -16,6 +16,8 @@ endif()
 
 add_library(basic_protect_core STATIC ${CORE_SOURCES})
 target_link_libraries(basic_protect_core PUBLIC basic_protect_sqlite)
+# toml++ (MIT, vendored single header) is used by the config parser only. SYSTEM keeps its warnings out of our build.
+target_include_directories(basic_protect_core SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/tomlplusplus)
 target_include_directories(basic_protect_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 # Linked into the plugin's shared library.
 set_target_properties(basic_protect_core PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)

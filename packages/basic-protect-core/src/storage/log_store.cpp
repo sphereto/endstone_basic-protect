@@ -30,14 +30,22 @@ CREATE TABLE log (
     new_type    INTEGER NOT NULL,
     new_state   INTEGER NOT NULL,
     amount      INTEGER NOT NULL,
-    rolled_back INTEGER NOT NULL DEFAULT 0
+    rolled_back INTEGER NOT NULL DEFAULT 0,
+    suspect          INTEGER NOT NULL DEFAULT 0,
+    suspect_distance INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX log_pos   ON log (dim, x, z, y, time);
 CREATE INDEX log_actor ON log (actor, time);
 )sql";
 
-constexpr std::string_view kSelectColumns =
-    "id, time, actor, action, dim, x, y, z, old_type, old_state, new_type, new_state, amount, rolled_back";
+// Format 1 had no suspect columns.
+constexpr std::string_view kMigrateFrom1 = R"sql(
+ALTER TABLE log ADD COLUMN suspect INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE log ADD COLUMN suspect_distance INTEGER NOT NULL DEFAULT 0;
+)sql";
+
+constexpr std::string_view kSelectColumns = "id, time, actor, action, dim, x, y, z, old_type, old_state, new_type, "
+                                            "new_state, amount, rolled_back, suspect, suspect_distance";
 
 std::string lastError(sqlite3 *db)
 {
@@ -267,6 +275,8 @@ std::optional<StoredRecord> decodeRow(const Statement &row)
     stored.record.new_state = static_cast<std::uint32_t>(row.column(11));
     stored.record.amount = static_cast<std::int32_t>(row.column(12));
     stored.rolled_back = row.column(13) != 0;
+    stored.record.suspect = static_cast<std::uint32_t>(row.column(14));
+    stored.record.suspect_distance = static_cast<std::int32_t>(row.column(15));
     return stored;
 }
 
@@ -319,6 +329,22 @@ std::string LogStore::prepareDatabase()
                ", this build understands " + std::to_string(kSchemaVersion) + "). Update the plugin.";
     }
     if (version == kSchemaVersion) {
+        return {};
+    }
+    if (version == 1) {
+        // All or nothing: if adding a column fails, the file stays in format 1 and nothing is lost.
+        Transaction migration(db_);
+        if (!migration.beginError().empty()) {
+            return "Cannot upgrade the log database: " + migration.beginError();
+        }
+        const std::string upgrade =
+            std::string(kMigrateFrom1) + "PRAGMA user_version = " + std::to_string(kSchemaVersion) + ";";
+        if (std::string error = execute(db_, upgrade.c_str()); !error.empty()) {
+            return "Cannot upgrade the log database: " + error;
+        }
+        if (std::string error = migration.commit(); !error.empty()) {
+            return "Cannot upgrade the log database: " + error;
+        }
         return {};
     }
 
@@ -392,7 +418,8 @@ StoreStatus LogStore::write(const std::vector<LogRecord> &records, const std::ve
     }
     {
         Statement insert_record(db_, "INSERT INTO log (time, actor, action, dim, x, y, z, old_type, old_state, "
-                                     "new_type, new_state, amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                                     "new_type, new_state, amount, suspect, suspect_distance) "
+                                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         if (!insert_record.ok()) {
             return {insert_record.error()};
         }
@@ -410,6 +437,8 @@ StoreStatus LogStore::write(const std::vector<LogRecord> &records, const std::ve
             insert_record.bind(index++, record.new_type);
             insert_record.bind(index++, record.new_state);
             insert_record.bind(index++, record.amount);
+            insert_record.bind(index++, record.suspect);
+            insert_record.bind(index++, record.suspect_distance);
             if (insert_record.step() != SQLITE_DONE) {
                 return {"Cannot write a log record: " + lastError(db_)};
             }
